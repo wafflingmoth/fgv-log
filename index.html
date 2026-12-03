@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FGV Warning Log</title>
+<meta name="theme-color" content="#0a5c86">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="FGV Log">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+/* Layout: one phone column. Setup (once per watch) on top, then the entry form with a live result, then the log. */
+:root{
+  --bg:#eef2f3; --surface:#ffffff; --ink:#13232d; --muted:#586a74; --line:#cbd5da;
+  --accent:#0a5c86; --on-accent:#ffffff; --warn:#8a5a00; --warn-bg:#fff1cf; --crit:#a3231c; --crit-bg:#fde3e0; --ok:#1d6b45;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Roboto Mono",monospace;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    color-scheme:dark;
+    --bg:#0b1419; --surface:#15222a; --ink:#e4ecef; --muted:#93a5ae; --line:#2c3d47;
+    --accent:#56b4e0; --on-accent:#06202d; --warn:#f2c661; --warn-bg:#3a2e0c; --crit:#ff9a91; --crit-bg:#431815; --ok:#6fd0a0;
+  }
+}
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#0b1419; --surface:#15222a; --ink:#e4ecef; --muted:#93a5ae; --line:#2c3d47;
+  --accent:#56b4e0; --on-accent:#06202d; --warn:#f2c661; --warn-bg:#3a2e0c; --crit:#ff9a91; --crit-bg:#431815; --ok:#6fd0a0;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.4;-webkit-text-size-adjust:100%}
+main{max-width:520px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+header{display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap}
+h1{font-size:20px;margin:0;letter-spacing:.02em}
+h2{font-size:13px;margin:0;text-transform:uppercase;letter-spacing:.08em;color:var(--muted)}
+#save{font-size:12px;color:var(--muted)}
+section,details{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:12px}
+details{display:block}
+details>div{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+summary{cursor:pointer;font-weight:600}
+summary span{display:block;font-weight:400;font-size:13px;color:var(--muted);font-family:var(--mono);margin-top:4px}
+label{font-size:13px;color:var(--muted);display:block;margin-bottom:4px}
+input{font:inherit;font-family:var(--mono);font-variant-numeric:tabular-nums;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px;width:100%;min-width:0}
+input:focus-visible,button:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+.pos{display:grid;grid-template-columns:auto 4.2em 1fr auto;gap:8px;align-items:center}
+.pos b{font-family:var(--mono);font-weight:600;width:2.6em}
+.pos i{font-style:normal;color:var(--muted);font-family:var(--mono)}
+.row{display:flex;gap:10px;flex-wrap:wrap}
+.row>div{flex:1 1 120px;min-width:0}
+.codes{display:flex;flex-wrap:wrap;gap:8px}
+.codes button{flex:1 0 56px}
+button{font:inherit;font-weight:600;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--ink);padding:12px 10px;cursor:pointer;min-height:46px}
+button[aria-pressed="true"]{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button.go{background:var(--accent);color:var(--on-accent);border-color:var(--accent);font-size:18px;width:100%}
+button.go:disabled{opacity:.45;cursor:not-allowed}
+button.sm{min-height:38px;padding:8px 12px;font-size:14px}
+button.arm{background:var(--crit-bg);color:var(--crit);border-color:var(--crit)}
+#result{font-family:var(--mono);font-variant-numeric:tabular-nums;border:1px dashed var(--line);border-radius:8px;padding:10px;display:grid;grid-template-columns:auto 1fr;gap:4px 12px}
+#result dt{color:var(--muted)} #result dd{margin:0;font-weight:600;text-align:right}
+.msg{border-radius:8px;padding:9px 11px;font-size:14px}
+.msg.warn{background:var(--warn-bg);color:var(--warn)}
+.msg.crit{background:var(--crit-bg);color:var(--crit)}
+.msg.info{border:1px solid var(--line);color:var(--muted)}
+#msgs{display:flex;flex-direction:column;gap:6px}
+#msgs:empty{display:none}
+.entry{border-top:1px solid var(--line);padding-top:12px;display:flex;flex-direction:column;gap:8px}
+pre{margin:0;font-family:var(--mono);font-size:13px;white-space:pre-wrap;overflow-wrap:anywhere}
+textarea{width:100%;height:180px;font-family:var(--mono);font-size:12px;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:8px}
+.hint{font-size:13px;color:var(--muted);margin:0}
+.pbfix{margin:0;font-family:var(--mono);font-variant-numeric:tabular-nums;font-weight:600;padding:10px;border:1px solid var(--line);border-radius:8px}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<main>
+<header><h1>FGV Warning Log</h1><span id="save"></span></header>
+
+<section aria-labelledby="h-own">
+  <h2 id="h-own">1. Own ship and PB</h2>
+    <div><label>Own ship (P1) position</label>
+      <div class="pos"><b>N</b><input id="p1LatD" inputmode="numeric" aria-label="P1 latitude degrees"><input id="p1LatM" inputmode="decimal" placeholder="20.904" aria-label="P1 latitude minutes"><i>'</i></div>
+      <div class="pos" style="margin-top:8px"><b>E</b><input id="p1LonD" inputmode="numeric" aria-label="P1 longitude degrees"><input id="p1LonM" inputmode="decimal" placeholder="25.376" aria-label="P1 longitude minutes"><i>'</i></div>
+    </div>
+    <div class="row">
+      <div><label for="p1Rng">P1 range from PB (NM)</label><input id="p1Rng" inputmode="decimal" placeholder="e.g. 1.22"></div>
+      <div><label for="p1Brg">P1 bearing from PB (°)</label><input id="p1Brg" inputmode="decimal" placeholder="e.g. 041"></div>
+    </div>
+    <p class="hint" id="p1Calc"></p>
+    <div><label>PB (Horsburgh Lighthouse) position, fixed</label>
+      <p class="pbfix">01°19.800' N &nbsp;104°24.450' E</p>
+    </div>
+</section>
+
+<section aria-labelledby="h-new">
+  <h2 id="h-new">2. FGV and warning</h2>
+  <div><label for="fgvName">FGV name</label><input id="fgvName" autocomplete="off" autocapitalize="characters" placeholder="e.g. KD SRI SABAH" style="font-family:var(--body)"></div>
+  <div class="codes" id="codes"></div>
+  <div class="row">
+    <div><label for="other">Other code</label><input id="other" autocomplete="off" autocapitalize="characters" placeholder="e.g. U10" maxlength="4"></div>
+    <div><label for="time">Time (hrs)</label><input id="time" inputmode="numeric" maxlength="4" placeholder="HHMM"></div>
+    <div style="flex:0 0 auto;align-self:flex-end"><button type="button" class="sm" id="now" style="min-height:44px">Now</button></div>
+  </div>
+  <div><label>FGV position from radar</label>
+    <div class="pos"><b>N</b><input id="fLatD" inputmode="numeric" aria-label="FGV latitude degrees"><input id="fLatM" inputmode="decimal" placeholder="minutes" aria-label="FGV latitude minutes"><i>'</i></div>
+    <div class="pos" style="margin-top:8px"><b>E</b><input id="fLonD" inputmode="numeric" aria-label="FGV longitude degrees"><input id="fLonM" inputmode="decimal" placeholder="minutes" aria-label="FGV longitude minutes"><i>'</i></div>
+  </div>
+  <div id="vesselRow" style="display:flex;flex-direction:column;gap:10px">
+  <div class="row">
+    <div style="flex:2 1 160px"><label for="vessel">Vessel hailed</label><input id="vessel" autocomplete="off" autocapitalize="characters" style="font-family:var(--body)"></div>
+    <div><label for="grid">PSA grid</label><input id="grid" autocomplete="off" autocapitalize="characters" placeholder="2423C"></div>
+  </div>
+  <div><label>Vessel hailed position</label>
+    <div class="pos"><b>N</b><input id="vLatD" inputmode="numeric" aria-label="Vessel hailed latitude degrees"><input id="vLatM" inputmode="decimal" placeholder="minutes" aria-label="Vessel hailed latitude minutes"><i>'</i></div>
+    <div class="pos" style="margin-top:8px"><b>E</b><input id="vLonD" inputmode="numeric" aria-label="Vessel hailed longitude degrees"><input id="vLonM" inputmode="decimal" placeholder="minutes" aria-label="Vessel hailed longitude minutes"><i>'</i></div>
+  </div>
+  </div>
+  <div id="remarkRow"><label for="remark">Reason (optional)</label><input id="remark" autocomplete="off" placeholder="e.g. alter more than 90 degrees" style="font-family:var(--body)"></div>
+  <dl id="result">
+    <dt>FGV from P1</dt><dd id="rP1">--</dd>
+    <dt>FGV from PB</dt><dd id="rPB">--</dd>
+  </dl>
+  <div id="msgs" aria-live="polite"></div>
+  <button type="button" class="go" id="log">Log warning</button>
+</section>
+
+<section aria-labelledby="h-log">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap">
+    <h2 id="h-log">Occurrence log (<span id="count">0</span>)</h2>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="sm" id="copyAll">Copy log</button>
+      <button type="button" class="sm" id="copyMap">Copy map file</button>
+      <button type="button" class="sm" id="clear">Clear</button>
+    </div>
+  </div>
+  <p class="hint" id="copyNote" hidden></p>
+  <textarea id="fallback" hidden readonly aria-label="Text to copy"></textarea>
+  <div id="entries"></div>
+  <p class="hint" id="empty">No warnings logged yet. Fill in section 1, tap a warning code, enter the FGV minutes, then Log.</p>
+</section>
+<p class="hint">Ranges in NM, bearings in degrees true. FGV from PB and FGV from P1 are worked out by mid-latitude sailing from the positions and go into the log rounded to 2 decimals for range and 1 for bearing. A P1 range and bearing from PB you type in is logged as typed; left blank, it is worked out too. "Copy map file" gives GeoJSON, including hailed vessels with a position, that you can paste into geojson.io.</p>
+</main>
+
+<script>
+//CALC-START
+function rb(a,b){ // range (NM) and true bearing from a to b
+  var dlat=(b.lat-a.lat)*60;
+  var dep=(b.lon-a.lon)*60*Math.cos((a.lat+b.lat)/2*Math.PI/180);
+  var brg=Math.atan2(dep,dlat)*180/Math.PI; if(brg<0)brg+=360;
+  return {r:Math.hypot(dlat,dep),b:brg};
+}
+function pad(s,n){s=String(s);while(s.length<n)s='0'+s;return s}
+function dm(v,dw){var d=Math.floor(v),m=(v-d)*60;var ms=m.toFixed(3);if(ms==='60.000'){d++;ms='0.000'}return pad(d,dw)+'°'+pad(ms,6)+"'"}
+function fR(r){return r.toFixed(2)+' NM'}
+function fB(b){var s=b.toFixed(1);if(s==='360.0')s='0.0';return pad(s,5)+'°'}
+function mins(t){return parseInt(t.slice(0,2),10)*60+parseInt(t.slice(2),10)}
+function isHail(c){return /^C[1-4]$/.test(c)}
+function entryText(e,n,pb,name){
+  var f={lat:e.lat,lon:e.lon},fp=rb(pb,f),pp=rb(pb,e.p1),f1=rb(e.p1,f);
+  if(e.frb)fp=e.frb; if(e.p1rb)pp=e.p1rb; if(e.f1rb)f1=e.f1rb;
+  var head=n+'. Issued '+e.code+' to '+(name||'FGV');
+  if(isHail(e.code)&&(e.vessel||e.grid))head+=' for hailing '+[e.vessel,e.grid].filter(Boolean).join(' ');
+  else if(e.remark)head+=' for '+e.remark;
+  head+=' at '+e.t+'hrs';
+  return head+'\n\nFGV loc:\n'+dm(e.lat,2)+' N\n'+dm(e.lon,3)+' E\nRange and Bearing from PB: '+fR(fp.r)+'/'+fB(fp.b)+
+    '\n\nP1 Ship Loc:\nN '+dm(e.p1.lat,2)+'\nE '+dm(e.p1.lon,3)+'\nRange and Bearing from PB: '+fR(pp.r)+'/'+fB(pp.b)+
+    '\n\nFGV from P1: '+fB(f1.b)+'/ '+fR(f1.r)+
+    (isHail(e.code)&&e.vpos?'\n\nVessel hailed loc'+(e.vessel?' ('+e.vessel+')':'')+':\n'+dm(e.vpos.lat,2)+' N\n'+dm(e.vpos.lon,3)+' E':'');
+}
+function check(f,t,last,lastN,pb){ // returns list of {k,m}
+  var out=[];
+  var fromPB=rb(pb,f).r;
+  if(fromPB>20)out.push({k:'warn',m:'FGV is '+fromPB.toFixed(1)+' NM from PB. Check the degrees and minutes.'});
+  if(last){
+    var d=rb(last,f).r;
+    if(d<0.003)out.push({k:'info',m:'Same FGV position as entry '+lastN+'. Fine for a repeat warning. Enter a new fix if FGV has moved.'});
+    else{
+      var dt=mins(t)-mins(last.t); if(dt<-720)dt+=1440;
+      if(dt<0)out.push({k:'warn',m:'Time is earlier than entry '+lastN+' ('+last.t+'hrs). Check the time.'});
+      else if(dt===0){if(d>0.3)out.push({k:'warn',m:'FGV moved '+d.toFixed(2)+' NM since entry '+lastN+' with the same time. Check the fix.'})}
+      else{var kn=d/(dt/60);if(kn>35)out.push({k:'warn',m:'This fix means FGV did '+kn.toFixed(0)+' kn since entry '+lastN+'. Check the fix and the time.'})}
+    }
+  }
+  return out;
+}
+function mism(label,ent,calc){ // entered vs calculated polar from PB, compared as positions
+  var k=Math.PI/180,dx=ent.r*Math.sin(ent.b*k)-calc.r*Math.sin(calc.b*k),dy=ent.r*Math.cos(ent.b*k)-calc.r*Math.cos(calc.b*k),d=Math.hypot(dx,dy);
+  if(d<=0.3)return null;
+  return {k:'warn',m:label+': you typed '+fR(ent.r)+'/'+fB(ent.b)+' but the positions give '+fR(calc.r)+'/'+fB(calc.b)+' ('+d.toFixed(2)+' NM apart). Check the reading or the lat/long.'};
+}
+function geojson(S){
+  var ft=[],line=[];
+  function pt(lat,lon,p){ft.push({type:'Feature',properties:p,geometry:{type:'Point',coordinates:[+lon.toFixed(6),+lat.toFixed(6)]}})}
+  pt(S.pb.lat,S.pb.lon,{name:'PB (Horsburgh)'});
+  S.entries.forEach(function(e,i){
+    var f1=e.f1rb||rb(e.p1,e);line.push([+e.lon.toFixed(6),+e.lat.toFixed(6)]);
+    pt(e.lat,e.lon,{name:'#'+(i+1)+' '+e.code+' '+e.t+'hrs',vessel:[e.vessel,e.grid].filter(Boolean).join(' '),remark:e.remark||'',fgv_from_p1:fB(f1.b)+'/ '+fR(f1.r)});
+    if(e.vpos)pt(e.vpos.lat,e.vpos.lon,{name:'Hailed in #'+(i+1)+': '+(e.vessel||'vessel')+(e.grid?' '+e.grid:''),time:e.t+'hrs'});
+  });
+  if(S.entries.length){var p=S.entries[S.entries.length-1].p1;pt(p.lat,p.lon,{name:'P1 ship'})}
+  if(line.length>1)ft.push({type:'Feature',properties:{name:(S.name||'FGV')+' track'},geometry:{type:'LineString',coordinates:line}});
+  return JSON.stringify({type:'FeatureCollection',features:ft});
+}
+//CALC-END
+
+var $=function(id){return document.getElementById(id)};
+var KEY='fgvWarningLog1';
+var PB={lat:1+19.80/60,lon:104+24.45/60}; // Horsburgh Lighthouse, fixed
+var S={name:'',pb:PB,p1:null,p1rb:null,entries:[]};
+var canSave=true,code='',timeAuto=true;
+try{var raw=localStorage.getItem(KEY);if(raw){var o=JSON.parse(raw);if(o&&o.entries)S=o}}catch(e){canSave=false}
+S.pb=PB;
+function save(){
+  try{localStorage.setItem(KEY,JSON.stringify(S));canSave=true}catch(e){canSave=false}
+  $('save').textContent=canSave?'Saved on this phone':'Not saving. Copy the log before closing.';
+}
+function num(id){var v=$(id).value.trim().replace(',','.');if(v===''||isNaN(v))return null;return parseFloat(v)}
+function readPos(p){ // returns {lat,lon} | null (incomplete) | 'bad'
+  var a=num(p+'LatD'),b=num(p+'LatM'),c=num(p+'LonD'),d=num(p+'LonM');
+  if(a===null||b===null||c===null||d===null)return null;
+  if(b<0||b>=60||d<0||d>=60||a<0||a>90||c<0||c>180)return 'bad';
+  return {lat:a+b/60,lon:c+d/60};
+}
+function readRB(p){ // {r,b} | null (blank) | 'bad'
+  var r=num(p+'Rng'),b=num(p+'Brg'),e1=$(p+'Rng').value.trim()==='',e2=$(p+'Brg').value.trim()==='';
+  if(e1&&e2)return null;
+  if(r===null||b===null||r<0||b<0||b>360)return 'bad';
+  return {r:r,b:b};
+}
+function setPos(p,v){
+  var la=Math.floor(v.lat),lo=Math.floor(v.lon);
+  $(p+'LatD').value=pad(la,2);$(p+'LatM').value=((v.lat-la)*60).toFixed(3);
+  $(p+'LonD').value=pad(lo,3);$(p+'LonM').value=((v.lon-lo)*60).toFixed(3);
+}
+function nowT(){var d=new Date();return pad(d.getHours(),2)+pad(d.getMinutes(),2)}
+function validT(t){return /^\d{4}$/.test(t)&&+t.slice(0,2)<24&&+t.slice(2)<60}
+
+// code buttons
+['A1','A2','A3','C1','C2','C3','C4','N1'].forEach(function(c){
+  var b=document.createElement('button');b.type='button';b.textContent=c;b.setAttribute('aria-pressed','false');
+  b.onclick=function(){code=c;$('other').value='';refresh()};$('codes').appendChild(b);
+});
+$('other').oninput=function(){code=this.value.trim().toUpperCase();refresh()};
+$('time').oninput=function(){timeAuto=false;refresh()};
+$('now').onclick=function(){timeAuto=true;$('time').value=nowT();refresh()};
+setInterval(function(){if(timeAuto&&$('time').value!==nowT()){$('time').value=nowT();refresh()}},5000);
+
+function refresh(){
+  // setup
+  S.name=$('fgvName').value.trim();
+  var p1=readPos('p1');
+  S.p1=(p1&&p1!=='bad')?p1:null;
+  var p1rb=readRB('p1');
+  S.p1rb=(p1rb&&p1rb!=='bad')?p1rb:null;
+  // codes
+  [].forEach.call($('codes').children,function(b){b.setAttribute('aria-pressed',b.textContent===code?'true':'false')});
+  var isC=isHail(code);$('vesselRow').hidden=!isC;$('remarkRow').hidden=isC;
+  // result
+  var f=readPos('f'),t=$('time').value.trim(),msgs=[],ok=true;
+  $('p1Calc').textContent=S.p1?'Calculated from the two positions: '+fR(rb(S.pb,S.p1).r)+'/'+fB(rb(S.pb,S.p1).b):'';
+  if(p1rb==='bad'){msgs.push({k:'crit',m:'P1 range and bearing from PB: enter both, bearing 0 to 360, or leave both blank.'});ok=false}
+  if(S.p1&&S.p1rb){var m1=mism('P1 from PB',S.p1rb,rb(S.pb,S.p1));if(m1)msgs.push(m1)}
+  if(p1==='bad'){msgs.push({k:'crit',m:'P1 position has minutes of 60 or more. Fix it in section 1.'});ok=false}
+  else if(!S.p1){msgs.push({k:'crit',m:'Enter the P1 position in section 1 first.'});ok=false}
+  if(f==='bad'){msgs.push({k:'crit',m:'FGV minutes must be below 60. Check the fix.'});ok=false}
+  if(isC&&readPos('v')==='bad'){msgs.push({k:'crit',m:'Vessel hailed minutes must be below 60. Check its position, or clear the minutes.'});ok=false}
+  if(f&&f!=='bad'){
+    var a=rb(S.pb,f);$('rPB').textContent=fR(a.r)+'/'+fB(a.b);
+    if(S.p1){var c=rb(S.p1,f);$('rP1').textContent=fB(c.b)+'/ '+fR(c.r)}
+    else $('rP1').textContent='--';
+    if(validT(t)){var n=S.entries.length;msgs=msgs.concat(check(f,t,n?S.entries[n-1]:null,n,S.pb))}
+  }else{$('rPB').textContent='--';$('rP1').textContent='--';ok=false}
+  if(!validT(t)){msgs.push({k:'crit',m:'Time must be 4 digits, e.g. 1008.'});ok=false}
+  if(!code)ok=false;
+  $('msgs').innerHTML='';
+  msgs.forEach(function(m){var d=document.createElement('div');d.className='msg '+m.k;d.textContent=m.m;$('msgs').appendChild(d)});
+  $('log').disabled=!ok;
+  $('log').textContent=code?('Log '+code+(validT(t)?' at '+t+'hrs':'')):'Pick a warning code';
+  save();
+}
+
+$('log').onclick=function(){
+  var f=readPos('f');if(!f||f==='bad'||!S.p1||!code)return;
+  var isC=isHail(code),v=isC?readPos('v'):null;if(v==='bad')return;
+  S.entries.push({code:code,t:$('time').value.trim(),lat:f.lat,lon:f.lon,p1:{lat:S.p1.lat,lon:S.p1.lon},frb:null,f1rb:null,p1rb:S.p1rb,
+    vessel:isC?$('vessel').value.trim():'',vpos:v||null,grid:isC?$('grid').value.trim().toUpperCase():'',remark:isC?'':$('remark').value.trim()});
+  timeAuto=true;$('time').value=nowT();$('remark').value='';
+  render();refresh();
+};
+
+function copy(text,note){
+  function fail(){$('fallback').hidden=false;$('fallback').value=text;$('fallback').focus();$('fallback').select();say('Copy was blocked. The text is selected below. Hold and copy it.')}
+  function say(m){$('copyNote').hidden=false;$('copyNote').textContent=m}
+  try{navigator.clipboard.writeText(text).then(function(){$('fallback').hidden=true;say(note)},fail)}catch(e){fail()}
+}
+function arm(btn,label,fn){ // two taps to confirm
+  btn.onclick=function(){
+    if(btn.classList.contains('arm')){fn();return}
+    btn.classList.add('arm');btn.textContent='Tap again';
+    setTimeout(function(){btn.classList.remove('arm');btn.textContent=label},3000);
+  };
+}
+function render(){
+  var box=$('entries');box.innerHTML='';
+  $('count').textContent=S.entries.length;$('empty').hidden=S.entries.length>0;
+  for(var i=S.entries.length-1;i>=0;i--)(function(i){
+    var txt=entryText(S.entries[i],i+1,S.pb,S.name);
+    var d=document.createElement('div');d.className='entry';
+    var pre=document.createElement('pre');pre.textContent=txt;d.appendChild(pre);
+    var r=document.createElement('div');r.style.cssText='display:flex;gap:8px';
+    var c=document.createElement('button');c.type='button';c.className='sm';c.textContent='Copy';
+    c.onclick=function(){copy(entryText(S.entries[i],i+1,S.pb,S.name),'Entry '+(i+1)+' copied.')};
+    var x=document.createElement('button');x.type='button';x.className='sm';x.textContent='Delete';
+    arm(x,'Delete',function(){S.entries.splice(i,1);render();refresh()});
+    r.appendChild(c);r.appendChild(x);d.appendChild(r);box.appendChild(d);
+  })(i);
+}
+$('copyAll').onclick=function(){
+  if(!S.entries.length)return;
+  copy(S.entries.map(function(e,i){return entryText(e,i+1,S.pb,S.name)}).join('\n\n\n'),'Whole log copied ('+S.entries.length+' entries).');
+};
+$('copyMap').onclick=function(){if(S.entries.length)copy(geojson(S),'Map file copied. Paste it into geojson.io.')};
+arm($('clear'),'Clear',function(){S.entries=[];$('clear').classList.remove('arm');$('clear').textContent='Clear';render();refresh()});
+
+// initial fill
+$('fgvName').value=S.name||'';
+if(S.p1)setPos('p1',S.p1);else{$('p1LatD').value='01';$('p1LonD').value='104'}
+if(S.p1rb){$('p1Rng').value=S.p1rb.r;$('p1Brg').value=S.p1rb.b}
+var L=S.entries[S.entries.length-1];
+if(L){setPos('f',L)}else{$('fLatD').value='01';$('fLonD').value='104'}
+$('vLatD').value='01';$('vLonD').value='104';
+if(L&&L.vpos)setPos('v',L.vpos);
+$('time').value=nowT();
+['fgvName','p1LatD','p1LatM','p1LonD','p1LonM','fLatD','fLatM','fLonD','fLonM','vessel','grid','vLatD','vLatM','vLonD','vLonM','remark','p1Rng','p1Brg'].forEach(function(id){$(id).addEventListener('input',function(){
+  if(/^p1(Lat|Lon)/.test(id)){$('p1Rng').value='';$('p1Brg').value=''}
+  if(id==='fgvName')render();refresh()})});
+render();refresh();
+if('serviceWorker' in navigator)try{navigator.serviceWorker.register('sw.js')}catch(e){} // offline after first load
+</script>
+</body>
+</html>
